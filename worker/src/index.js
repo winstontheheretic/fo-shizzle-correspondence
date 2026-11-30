@@ -121,7 +121,33 @@ async function handle(request, env) {
       const user={id:row.id,username:row.username,displayName:row.display_name,createdAt:row.created_at};return json({token:await issueSession(user,env),member:user});
     }
     const user=await getUser(request,env); if(!user)return fail('Please sign in to continue.',401);
-    if(method==='POST'&&path==='/api/auth/logout'){await env.DB.prepare('DELETE FROM sessions WHERE token_hash=?').bind(await sha((request.headers.get('Authorization')||'').slice(7))).run();return json({ok:true});}
+    if (method==='POST' && path==='/api/auth/register') {
+  const body=await request.json();
+  const username=requireText(body.username,'Username',24);
+  const display=requireText(body.displayName||username,'Display name',50);
+  const password=requireText(body.password,'Password',128);
+
+  if(!/^[A-Za-z0-9_.-]{3,24}$/.test(username))
+    return fail('Usernames must be 3–24 characters and use letters, numbers, periods, underscores, or hyphens.');
+
+  if(password.length<10)
+    return fail('Please choose a password of at least 10 characters.');
+
+  const id=uuid();
+  const salt=b64(crypto.getRandomValues(new Uint8Array(16)));
+  const hash=await passwordHash(password,salt);
+  const created=nowIso();
+
+  try {
+    await env.DB.prepare('INSERT INTO members(id,username,display_name,salt,password_hash,created_at) VALUES(?,?,?,?,?,?)')
+      .bind(id,username,display,salt,hash,created).run();
+  } catch {
+    return fail('That username is already in use. Please choose another.',409);
+  }
+
+  const user={id,username,displayName:display,createdAt:created};
+  return json({token:await issueSession(user,env),member:user},201);
+}
     if(method==='GET'&&path==='/api/me')return json({member:user});
     if(method==='GET'&&path==='/api/members'){
       const r=await env.DB.prepare('SELECT id,username,display_name,created_at FROM members ORDER BY display_name').all();return json({members:(r.results||[]).map(m=>({id:m.id,username:m.username,displayName:m.display_name,joinedLabel:new Intl.DateTimeFormat('en-US',{month:'short',year:'numeric'}).format(new Date(m.created_at))}))});
