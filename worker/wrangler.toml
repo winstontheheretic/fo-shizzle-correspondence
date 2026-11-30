@@ -1,0 +1,16 @@
+name = "fo-shizzle-api"
+main = "src/index.js"
+compatibility_date = "2026-11-30"
+
+[vars]
+ALLOWED_ORIGIN = "https://winstontheheretic.github.io"
+TIME_ZONE = "America/Los_Angeles"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "fo-shizzle"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[triggers]
+crons = ["0 * * * *"]
