@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "name": "Fo Shizzle — The Royal Correspondence Society",
+  "short_name": "Fo Shizzle",
+  "description": "A private society for daily letters and thoughtful correspondence.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#17251e",
+  "theme_color": "#18261f",
+  "icons": [
+    {"src":"icon-192.png","sizes":"192x192","type":"image/png","purpose":"any maskable"},
+    {"src":"icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}
+  ]
+}
