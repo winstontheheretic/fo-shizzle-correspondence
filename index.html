@@ -60,7 +60,7 @@
 <div id="modalRoot"></div><div id="toast" class="toast hidden" role="status"></div>
 <script>
   // Set this to the deployed Cloudflare Worker URL, for example https://fo-shizzle-api.YOUR-SUBDOMAIN.workers.dev
-  const API_BASE = 'SET_YOUR_CLOUDFLARE_WORKER_URL';
+  const API_BASE = 'https://fo-shizzle-correspondence.winstonjseeley.workers.dev';
   const $ = id => document.getElementById(id);
   let token = localStorage.getItem('foShizzleToken') || '';
   let me = null, page = 'home', registerMode = false, members = [], selectedRecipients = [], currentLetter = null;
