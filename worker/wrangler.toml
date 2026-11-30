@@ -9,7 +9,7 @@ TIME_ZONE = "America/Los_Angeles"
 [[d1_databases]]
 binding = "DB"
 database_name = "fo-shizzle"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "df7d362c-ca67-458a-82a7-f940561cd21c"
 migrations_dir = "migrations"
 
 [triggers]
