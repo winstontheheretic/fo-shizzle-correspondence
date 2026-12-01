@@ -86,11 +86,19 @@
     const r=await fetch(API_BASE.replace(/\/$/,'')+path,{...opts,headers});let data={};try{data=await r.json()}catch{}
     if(!r.ok)throw new Error(data.error||`Request failed (${r.status})`);return data;
   }
-  function setAuthMode(reg){registerMode=reg;$('authTitle').textContent=reg?'Join the Society':'Enter the Society';$('authSubtitle').textContent=reg?'Present your invitation and register your membership.':'Your correspondence awaits, should you be a member.';$('displayNameField').classList.toggle('hidden',!reg);$('inviteField').classList.toggle('hidden',!reg);$('authSubmit').textContent=reg?'Request Admission':'Enter the Society';$('showRegister').classList.toggle('hidden',reg);$('showLogin').classList.toggle('hidden',!reg);$('password').autocomplete=reg?'new-password':'current-password';$('authError').textContent='';}
-  $('showRegister').onclick=()=>setAuthMode(true);$('showLogin').onclick=()=>setAuthMode(false);
-  $('authForm').onsubmit=async e=>{e.preventDefault();$('authError').textContent='';try{const payload={username:$('username').value.trim(),password:$('password').value};let d;if(registerMode){payload.displayName=$('displayName').value.trim()||payload.username;payload.inviteCode=$('inviteCode').value.trim();d=await api('/api/auth/register',{method:'POST',body:JSON.stringify(payload)});}else d=await api('/api/auth/login',{method:'POST',body:JSON.stringify(payload)});token=d.token;localStorage.setItem('foShizzleToken',token);await boot();}catch(err){$('authError').textContent=err.message;}};
-  $('logoutBtn').onclick=async()=>{try{await api('/api/auth/logout',{method:'POST',body:'{}'})}catch{}token='';me=null;localStorage.removeItem('foShizzleToken');showAuth();};
-  function showAuth(){$('appView').classList.add('hidden');$('authView').classList.remove('hidden');}
+
+  function setAuthMode(reg){
+  registerMode=reg;
+  $('authTitle').textContent=reg?'Create an Account':'Enter the Society';
+  $('authSubtitle').textContent=reg?'Join the Society and begin writing.':'Your correspondence awaits.';
+  $('displayNameField').classList.toggle('hidden',!reg);
+  $('authSubmit').textContent=reg?'Create Account':'Enter the Society';
+  $('showRegister').classList.toggle('hidden',reg);
+  $('showLogin').classList.toggle('hidden',!reg);
+  $('password').autocomplete=reg?'new-password':'current-password';
+  $('authError').textContent='';
+}
+  
   async function boot(){try{if(!token){showAuth();return;}const d=await api('/api/me');me=d.member;$('authView').classList.add('hidden');$('appView').classList.remove('hidden');$('sideName').textContent=me.displayName;await navigate('home');}catch(e){token='';localStorage.removeItem('foShizzleToken');showAuth();if(API_BASE.startsWith('https://'))$('authError').textContent=e.message;}}
   $('nav').addEventListener('click',e=>{const b=e.target.closest('button[data-page]');if(b)navigate(b.dataset.page)});
   async function navigate(p){page=p;document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===p));$('pageHeading').textContent=pageInfo[p][0];$('pageSubheading').textContent=pageInfo[p][1];$('content').innerHTML='<div class="empty">Consulting the correspondence records…</div>';try{if(p==='home')await renderHome();if(p==='inbox')await renderLetters('inbox');if(p==='sent')await renderLetters('sent');if(p==='archive')await renderLetters('archive');if(p==='fireplace')await renderLetters('fireplace');if(p==='compose')await renderCompose();if(p==='registry')await renderRegistry();}catch(e){$('content').innerHTML=`<div class="empty">${esc(e.message)}</div>`;}}
