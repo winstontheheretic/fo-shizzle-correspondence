@@ -102,78 +102,98 @@ async function handle(request, env) {
     if (method==='GET' && path==='/api/health') return json({ok:true,service:'Fo Shizzle correspondence service',time:nowIso()});
 
     
-if (method === 'POST' && path === '/api/auth/register') {
-  const body = await request.json();
 
-  const username = requireText(body.username, 'Username', 24);
-  const display = requireText(body.displayName || username, 'Display name', 50);
-  const password = requireText(body.password, 'Password', 128);
+    if (method === 'POST' && path === '/api/auth/register') {
+      const body = await request.json();
+      const username = requireText(body.username, 'Username', 24);
+      const display = requireText(body.displayName || username, 'Display name', 50);
+      const password = requireText(body.password, 'Password', 128);
 
-  if (!/^[A-Za-z0-9_.-]{3,24}$/.test(username)) {
-    return fail('Usernames must be 3–24 characters and use letters, numbers, periods, underscores, or hyphens.');
-  }
+      if (!/^[A-Za-z0-9_.-]{3,24}$/.test(username)) {
+        return fail('Usernames must be 3–24 characters and use letters, numbers, periods, underscores, or hyphens.');
+      }
 
-  if (password.length < 10) {
-    return fail('Please choose a password of at least 10 characters.');
-  }
+      if (password.length < 10) {
+        return fail('Please choose a password of at least 10 characters.');
+      }
 
-  const id = uuid();
-  const salt = b64(crypto.getRandomValues(new Uint8Array(16)));
-  const hash = await passwordHash(password, salt);
-  const created = nowIso();
+      const id = uuid();
+      const salt = b64(crypto.getRandomValues(new Uint8Array(16)));
+      const hash = await passwordHash(password, salt);
+      const created = nowIso();
 
-  try {
-    await env.DB.prepare(
-      'INSERT INTO members(id,username,display_name,salt,password_hash,created_at) VALUES(?,?,?,?,?,?)'
-    ).bind(id, username, display, salt, hash, created).run();
-  } catch {
-    return fail('That username is already in use. Please choose another.', 409);
-  }
+      try {
+        await env.DB.prepare(
+          'INSERT INTO members(id,username,display_name,salt,password_hash,created_at) VALUES(?,?,?,?,?,?)'
+        ).bind(id, username, display, salt, hash, created).run();
+      } catch {
+        return fail('That username is already in use. Please choose another.', 409);
+      }
 
-  const user = {
-    id,
-    username,
-    displayName: display,
-    createdAt: created
-  };
+      const member = {
+        id,
+        username,
+        displayName: display,
+        createdAt: created
+      };
 
-  return json({
-    token: await issueSession(user, env),
-    member: user
-  }, 201);
-}
+      return json({
+        token: await issueSession(member, env),
+        member
+      }, 201);
+    }
 
+    if (method === 'POST' && path === '/api/auth/login') {
+      const body = await request.json();
+      const username = requireText(body.username, 'Username', 24);
+      const password = requireText(body.password, 'Password', 128);
 
+      const memberRow = await env.DB.prepare(
+        'SELECT id, username, display_name, salt, password_hash, created_at FROM members WHERE username = ?'
+      ).bind(username).first();
 
-    
-    const user=await getUser(request,env); if(!user)return fail('Please sign in to continue.',401);
-    if (method==='POST' && path==='/api/auth/register') {
-  const body=await request.json();
-  const username=requireText(body.username,'Username',24);
-  const display=requireText(body.displayName||username,'Display name',50);
-  const password=requireText(body.password,'Password',128);
+      if (!memberRow) {
+        return fail('Incorrect username or password.', 401);
+      }
 
-  if(!/^[A-Za-z0-9_.-]{3,24}$/.test(username))
-    return fail('Usernames must be 3–24 characters and use letters, numbers, periods, underscores, or hyphens.');
+      const attemptedHash = await passwordHash(password, memberRow.salt);
 
-  if(password.length<10)
-    return fail('Please choose a password of at least 10 characters.');
+      if (attemptedHash !== memberRow.password_hash) {
+        return fail('Incorrect username or password.', 401);
+      }
 
-  const id=uuid();
-  const salt=b64(crypto.getRandomValues(new Uint8Array(16)));
-  const hash=await passwordHash(password,salt);
-  const created=nowIso();
+      const member = {
+        id: memberRow.id,
+        username: memberRow.username,
+        displayName: memberRow.display_name,
+        createdAt: memberRow.created_at
+      };
 
-  try {
-    await env.DB.prepare('INSERT INTO members(id,username,display_name,salt,password_hash,created_at) VALUES(?,?,?,?,?,?)')
-      .bind(id,username,display,salt,hash,created).run();
-  } catch {
-    return fail('That username is already in use. Please choose another.',409);
-  }
+      return json({
+        token: await issueSession(member, env),
+        member
+      });
+    }
 
-  const user={id,username,displayName:display,createdAt:created};
-  return json({token:await issueSession(user,env),member:user},201);
-}
+    const user = await getUser(request, env);
+
+    if (!user) {
+      return fail('Please sign in to continue.', 401);
+    }
+
+    if (method === 'POST' && path === '/api/auth/logout') {
+      const auth = request.headers.get('Authorization') || '';
+      const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
+
+      if (token) {
+        await env.DB.prepare(
+          'DELETE FROM sessions WHERE token_hash = ?'
+        ).bind(await sha(token)).run();
+      }
+
+      return json({ ok: true });
+    }
+
     if(method==='GET'&&path==='/api/me')return json({member:user});
     if(method==='GET'&&path==='/api/members'){
       const r=await env.DB.prepare('SELECT id,username,display_name,created_at FROM members ORDER BY display_name').all();return json({members:(r.results||[]).map(m=>({id:m.id,username:m.username,displayName:m.display_name,joinedLabel:new Intl.DateTimeFormat('en-US',{month:'short',year:'numeric'}).format(new Date(m.created_at))}))});
