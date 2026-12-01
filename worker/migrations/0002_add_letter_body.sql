@@ -1,1 +1,2 @@
-
+ALTER TABLE letters
+ADD COLUMN body TEXT NOT NULL DEFAULT '';
