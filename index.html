@@ -30,11 +30,16 @@
         <div class="field hidden" id="displayNameField"><label for="displayName">Name displayed on letters</label><input id="displayName" maxlength="50" placeholder="e.g. Lord Ashford"></div>
         <div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required minlength="10" placeholder="At least 10 characters"></div>
       
-        <button class="btn" id="authSubmit" type="submit">Enter the Society</button><div class="error" id="authError"></div>
-      </form>
-      <div class="auth-actions"><button class="btn secondary small" id="showRegister" type="button">Join by invitation</button><button class="btn secondary small hidden" id="showLogin" type="button">Return to sign in</button></div>
-      <div class="hint" style="margin-top:17px">Membership is by invitation. No email address is required.</div>
+<button class="btn" id="authSubmit" type="submit">Create Account / Sign In</button>
+<div class="error" id="authError"></div>
+</form>
+<div class="auth-actions">
+  <button class="btn secondary small" id="showRegister" type="button">Create an Account</button>
+  <button class="btn secondary small hidden" id="showLogin" type="button">Return to Sign In</button>
+</div>
+<div class="hint" style="margin-top:17px">Membership is open to everyone. No email address is required.</div>
     </section>
+  
   </main>
   <main id="appView" class="hidden">
     <div class="app-layout">
