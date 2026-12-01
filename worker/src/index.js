@@ -100,26 +100,52 @@ async function handle(request, env) {
   if (method==='OPTIONS') return new Response(null,{status:204,headers:corsHeaders(request,env)});
   try {
     if (method==='GET' && path==='/api/health') return json({ok:true,service:'Fo Shizzle correspondence service',time:nowIso()});
-    if (method==='POST' && path==='/api/auth/register') {
-      const body=await request.json(); const username=requireText(body.username,'Username',24); const display=requireText(body.displayName||username,'Display name',50); const password=requireText(body.password,'Password',128); const code=requireText(body.inviteCode,'Invitation code',100);
-      if(!/^[A-Za-z0-9_.-]{3,24}$/.test(username))return fail('Usernames must be 3–24 characters and use letters, numbers, periods, underscores, or hyphens.');
-      if(password.length<10)return fail('Please choose a password of at least 10 characters.');
-      const existing=await env.DB.prepare('SELECT COUNT(*) AS n FROM members').first();
-      let invite=null, bootstrap=false;
-      if(existing.n===0 && env.BOOTSTRAP_INVITE_CODE && code===env.BOOTSTRAP_INVITE_CODE) bootstrap=true;
-      else invite=await env.DB.prepare('SELECT code_hash FROM invites WHERE code_hash=? AND used_at IS NULL AND expires_at>?').bind(await sha(code),nowIso()).first();
-      if(!bootstrap&&!invite)return fail('That invitation code is invalid, expired, or already used.',403);
-      const id=uuid(), salt=b64(crypto.getRandomValues(new Uint8Array(16))), hash=await passwordHash(password,salt), created=nowIso();
-      try{await env.DB.prepare('INSERT INTO members(id,username,display_name,salt,password_hash,created_at) VALUES(?,?,?,?,?,?)').bind(id,username,display,salt,hash,created).run();}catch{return fail('That username is already in use. Please choose another.',409);}
-      if(invite)await env.DB.prepare('UPDATE invites SET used_at=? WHERE code_hash=?').bind(created,invite.code_hash).run();
-      const user={id,username,displayName:display,createdAt:created}; return json({token:await issueSession(user,env),member:user},201);
-    }
-    if (method==='POST' && path==='/api/auth/login') {
-      const body=await request.json(); const username=requireText(body.username,'Username',24); const password=requireText(body.password,'Password',128);
-      const row=await env.DB.prepare('SELECT * FROM members WHERE username=? COLLATE NOCASE').bind(username).first();
-      if(!row || await passwordHash(password,row.salt)!==row.password_hash)return fail('The username or password was not recognised.',401);
-      const user={id:row.id,username:row.username,displayName:row.display_name,createdAt:row.created_at};return json({token:await issueSession(user,env),member:user});
-    }
+
+    
+if (method === 'POST' && path === '/api/auth/register') {
+  const body = await request.json();
+
+  const username = requireText(body.username, 'Username', 24);
+  const display = requireText(body.displayName || username, 'Display name', 50);
+  const password = requireText(body.password, 'Password', 128);
+
+  if (!/^[A-Za-z0-9_.-]{3,24}$/.test(username)) {
+    return fail('Usernames must be 3–24 characters and use letters, numbers, periods, underscores, or hyphens.');
+  }
+
+  if (password.length < 10) {
+    return fail('Please choose a password of at least 10 characters.');
+  }
+
+  const id = uuid();
+  const salt = b64(crypto.getRandomValues(new Uint8Array(16)));
+  const hash = await passwordHash(password, salt);
+  const created = nowIso();
+
+  try {
+    await env.DB.prepare(
+      'INSERT INTO members(id,username,display_name,salt,password_hash,created_at) VALUES(?,?,?,?,?,?)'
+    ).bind(id, username, display, salt, hash, created).run();
+  } catch {
+    return fail('That username is already in use. Please choose another.', 409);
+  }
+
+  const user = {
+    id,
+    username,
+    displayName: display,
+    createdAt: created
+  };
+
+  return json({
+    token: await issueSession(user, env),
+    member: user
+  }, 201);
+}
+
+
+
+    
     const user=await getUser(request,env); if(!user)return fail('Please sign in to continue.',401);
     if (method==='POST' && path==='/api/auth/register') {
   const body=await request.json();
