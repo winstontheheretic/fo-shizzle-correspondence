@@ -54,32 +54,7 @@ async function issueSession(user, env) {
   return token;
 }
 function requireText(v, label, max) { if (typeof v !== 'string' || !v.trim() || v.length > max) throw new Error(`${label} is required and must be no more than ${max} characters.`); return v.trim(); }
-async function googleAccessToken(env) {
-  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || !env.GOOGLE_REFRESH_TOKEN) throw new Error('Google Docs has not been connected. Complete the Google authorization setup in README.md.');
-  const r = await fetch('https://oauth2.googleapis.com/token', { method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:new URLSearchParams({ client_id:env.GOOGLE_CLIENT_ID, client_secret:env.GOOGLE_CLIENT_SECRET, refresh_token:env.GOOGLE_REFRESH_TOKEN, grant_type:'refresh_token' }) });
-  const d = await r.json(); if (!r.ok) throw new Error('Google authorization failed: '+(d.error_description||d.error||r.status)); return d.access_token;
-}
-async function googleRequest(env, path, options={}) {
-  const access = await googleAccessToken(env);
-  const r = await fetch('https://docs.googleapis.com/v1/'+path, { ...options, headers:{ Authorization:'Bearer '+access, 'Content-Type':'application/json', ...(options.headers||{}) } });
-  const data = await r.json(); if (!r.ok) throw new Error('Google Docs API: '+(data.error?.message||r.status)); return data;
-}
-async function createGoogleDoc(env, subject, text) {
-  const doc = await googleRequest(env, 'documents', { method:'POST', body:JSON.stringify({ title: subject.slice(0,120) || 'Untitled Correspondence' }) });
-  await googleRequest(env, `documents/${encodeURIComponent(doc.documentId)}:batchUpdate`, { method:'POST', body:JSON.stringify({ requests:[{ insertText:{ location:{ index:1 }, text } }] }) });
-  return doc.documentId;
-}
-function extractText(doc) {
-  let out='';
-  for (const el of (doc.body?.content||[])) {
-    if (el.paragraph) for (const pe of el.paragraph.elements||[]) out += pe.textRun?.content || '';
-  }
-  return out;
-}
-async function readGoogleDoc(env, docId) {
-  const d=await googleRequest(env, `documents/${encodeURIComponent(docId)}`);
-  return extractText(d);
-}
+
 async function memberById(env,id){return env.DB.prepare('SELECT id,username,display_name,created_at FROM members WHERE id=?').bind(id).first();}
 function dateLabel(iso){return new Intl.DateTimeFormat('en-US',{dateStyle:'medium',timeStyle:'short',timeZone:'America/Los_Angeles'}).format(new Date(iso));}
 async function listCopies(env, user, box, fireplace=false) {
@@ -205,8 +180,8 @@ async function handle(request, env) {
       const body=await request.json();const subject=requireText(body.subject,'Subject',140);const letterBody=requireText(body.body,'Letter',20000);const signature=requireText(body.signature||user.displayName,'Signature',80);const ids=[...new Set((body.recipientIds||[]).filter(x=>typeof x==='string'&&x!==user.id))];if(!ids.length)return fail('Select at least one recipient.');if(ids.length>500)return fail('A letter may have up to 500 recipients.');
       const placeholders=ids.map(()=>'?').join(',');const found=await env.DB.prepare(`SELECT id,display_name FROM members WHERE id IN (${placeholders})`).bind(...ids).all();if(found.results.length!==ids.length)return fail('One or more selected recipients are no longer members.');
       const recipients=found.results.map(x=>x.display_name);const created=nowIso();const fullText=`${subject}\n\nFrom: ${user.displayName}\nTo: ${recipients.join(', ')}\nDate: ${dateLabel(created)}\n\n${letterBody}\n\n${signature}`;
-      const docId=await createGoogleDoc(env,subject,fullText);const id=uuid();const deliveryAt=nextDelivery(new Date(),env.TIME_ZONE||'America/Los_Angeles');
-      await env.DB.prepare('INSERT INTO letters(id,sender_id,doc_id,subject,signature,reply_to_id,created_at) VALUES(?,?,?,?,?,?,?)').bind(id,user.id,docId,subject,signature,body.replyToId||null,created).run();
+      const id=uuid();
+      const deliveryAt=nextDelivery(new Date(),env.TIME_ZONE||'America/Los_Angeles');      await env.DB.prepare('INSERT INTO letters(id,sender_id,doc_id,subject,signature,reply_to_id,created_at,body) VALUES(?,?,?,?,?,?,?,?)').bind(id,user.id,'',subject,signature,body.replyToId||null,created,letterBody).run();
       const batch=[];batch.push(env.DB.prepare('INSERT INTO copies(id,letter_id,owner_id,box,delivery_at,delivered_at,created_at) VALUES(?,?,?,?,?,?,?)').bind(uuid(),id,user.id,'sent',created,created,created));
       for(const rid of ids)batch.push(env.DB.prepare('INSERT INTO copies(id,letter_id,owner_id,box,delivery_at,delivered_at,created_at) VALUES(?,?,?,?,?,?,?)').bind(uuid(),id,rid,'inbox',deliveryAt,null,created));
       await env.DB.batch(batch);return json({ok:true,letterId:id,deliveryAt,recipientCount:ids.length},201);
@@ -215,8 +190,8 @@ async function handle(request, env) {
       const box=path==='/api/sent'?'sent':'inbox';const fireplace=path==='/api/fireplace';const letters=await listCopies(env,user,box,fireplace);return json({letters});
     }
     const copyMatch=path.match(/^\/api\/copies\/([^/]+)(?:\/(fireplace|burn))?$/);
-    if(copyMatch){const copyId=decodeURIComponent(copyMatch[1]),action=copyMatch[2];const copy=await env.DB.prepare('SELECT c.*,l.doc_id,l.subject,l.signature,l.sender_id,l.created_at,m.display_name AS sender_name FROM copies c JOIN letters l ON l.id=c.letter_id JOIN members m ON m.id=l.sender_id WHERE c.id=? AND c.owner_id=?').bind(copyId,user.id).first();if(!copy)return fail('That letter could not be found in your collection.',404);
-      if(method==='GET'&&!action){if(copy.box==='inbox'&&!copy.delivered_at)return fail('This letter has not yet arrived.',403);const text=await readGoogleDoc(env,copy.doc_id);const recipientRows=await env.DB.prepare(`SELECT m.id,m.display_name FROM copies c JOIN members m ON m.id=c.owner_id WHERE c.letter_id=? AND c.box='inbox' AND c.burned_at IS NULL`).bind(copy.letter_id).all();const header=`${copy.subject}\n\nFrom: ${copy.sender_name}\nTo: ${(recipientRows.results||[]).map(r=>r.display_name).join(', ')}\nDate: ${dateLabel(copy.created_at)}\n\n`;const body=text.startsWith(header)?text.slice(header.length):text;return json({letter:{subject:copy.subject,senderId:copy.sender_id,senderName:copy.sender_name,recipients:(recipientRows.results||[]).map(r=>r.display_name),body,signature:copy.signature,dateLabel:dateLabel(copy.created_at)}});}
+    if(copyMatch){const copyId=decodeURIComponent(copyMatch[1]),action=copyMatch[2];const copy=await env.DB.prepare('SELECT c.*,l.body,l.doc_id,l.subject,l.signature,l.sender_id,l.created_at,m.display_name AS sender_name FROM copies c JOIN letters l ON l.id=c.letter_id JOIN members m ON m.id=l.sender_id WHERE c.id=? AND c.owner_id=?').bind(copyId,user.id).first();if(!copy)return fail('That letter could not be found in your collection.',404);
+      if(method==='GET'&&!action){if(copy.box==='inbox'&&!copy.delivered_at)return fail('This letter has not yet arrived.',403);const text=copy.body || ''; const recipientRows=await env.DB.prepare(`SELECT m.id,m.display_name FROM copies c JOIN members m ON m.id=c.owner_id WHERE c.letter_id=? AND c.box='inbox' AND c.burned_at IS NULL`).bind(copy.letter_id).all();const header=`${copy.subject}\n\nFrom: ${copy.sender_name}\nTo: ${(recipientRows.results||[]).map(r=>r.display_name).join(', ')}\nDate: ${dateLabel(copy.created_at)}\n\n`;const body=text.startsWith(header)?text.slice(header.length):text;return json({letter:{subject:copy.subject,senderId:copy.sender_id,senderName:copy.sender_name,recipients:(recipientRows.results||[]).map(r=>r.display_name),body,signature:copy.signature,dateLabel:dateLabel(copy.created_at)}});}
       if(method==='POST'&&action==='fireplace'){if(copy.burned_at)return fail('This letter is already in the Fireplace.');await env.DB.prepare('UPDATE copies SET burned_at=? WHERE id=? AND owner_id=?').bind(nowIso(),copyId,user.id).run();return json({ok:true});}
       if(method==='POST'&&action==='burn'){if(!copy.burned_at)return fail('Move this letter to the Fireplace before permanently disposing of it.');await env.DB.prepare('DELETE FROM copies WHERE id=? AND owner_id=?').bind(copyId,user.id).run();return json({ok:true});}
     }
