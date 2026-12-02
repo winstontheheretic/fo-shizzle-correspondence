@@ -74,6 +74,127 @@ const chips=()=>{$('recipientChips').innerHTML=selectedRecipients.map(id=>{const
 async function openLetter(copyId,kind){const d=await api('/api/copies/'+encodeURIComponent(copyId)),l=d.letter;$('content').innerHTML=`<div class="reader"><div class="reader-top"><div><div class="section-kicker">${kind==='sent'?'A dispatched letter':'A letter received'}</div><h2>${esc(l.subject)}</h2><div class="reader-meta">From: ${esc(l.senderName)}<br>To: ${esc((l.recipients||[]).join(', '))}<br>${esc(l.dateLabel||'')}</div></div><button class="btn secondary small" id="backLetters">Back</button></div><div class="letter-content">${esc(l.body||'')}</div><div class="letter-signature">${esc(l.signature||l.senderName)}</div><div class="callout">This correspondence is private. No read receipt is sent to the author.</div><div class="actions"><button class="btn secondary" id="replyLetter">Reply</button><button class="btn danger" id="discardLetter">${kind==='fireplace'?'Permanently dispose':'Send to the Fireplace'}</button></div></div>`;$('backLetters').onclick=()=>navigate(kind);$('replyLetter').onclick=()=>renderCompose({recipientIds:kind==='sent'?[]:[l.senderId],subject:'Re: '+l.subject});$('discardLetter').onclick=()=>confirmDispose(copyId,kind);}
 function confirmDispose(copyId,kind){$('modalRoot').innerHTML=`<div class="modal-backdrop"><div class="modal"><h3>${kind==='fireplace'?'Permanently dispose of this letter?':'Place this letter in the Fireplace?'}</h3><p>${kind==='fireplace'?'This removes your copy from the Fireplace permanently.':'This moves your copy to the Fireplace. Other members’ copies are unaffected.'}</p><div class="modal-actions"><button class="btn secondary" id="keepLetter">Keep letter</button><button class="btn danger" id="confirmDispose">${kind==='fireplace'?'Dispose permanently':'Move to Fireplace'}</button></div></div></div>`;$('keepLetter').onclick=()=>$('modalRoot').innerHTML='';$('confirmDispose').onclick=async()=>{try{await api('/api/copies/'+encodeURIComponent(copyId)+(kind==='fireplace'?'/burn':'/fireplace'),{method:'POST',body:'{}'});$('modalRoot').innerHTML='';toast(kind==='fireplace'?'Letter permanently disposed.':'Letter moved to the Fireplace.');await navigate(kind==='fireplace'?'fireplace':'archive');}catch(e){toast(e.message);}};}
 async function renderRegistry(){const d=await api('/api/members');members=d.members;$('content').innerHTML=`<div class="section-kicker">The Society Roll</div><h2>Members of the Society</h2><p class="section-intro">Every member may correspond freely with every other member.</p>${members.length?`<div class="letter-list">${members.map(m=>`<article class="letter-row"><div><h3>${esc(m.displayName)}</h3><div class="letter-meta">@${esc(m.username)} · Member since ${esc(m.joinedLabel||'')}</div></div><button class="btn secondary small" data-write="${esc(m.id)}" ${m.id===me.id?'disabled':''}>Write</button></article>`).join('')}</div>`:'<div class="empty">The Society Roll is presently empty.</div>'}`;$('content').querySelectorAll('[data-write]').forEach(b=>b.onclick=()=>renderCompose({recipientIds:[b.dataset.write]}));}
+
+async function renderPoetry(){
+  const d = await api('/api/poems');
+  const poems = d.poems || [];
+
+  $('content').innerHTML = `
+    <div class="section-kicker">The Society's Literary Collection</div>
+    <h2>The Poetry Room</h2>
+    <p class="section-intro">
+      Original verses composed by members of our Society.
+    </p>
+
+    <div class="actions" style="justify-content:flex-start">
+      <button class="btn" id="writePoem">Compose a Poem</button>
+    </div>
+
+    <div id="poemList">
+      ${poems.length ? poems.map(p => `
+        <article class="letter-row" style="display:block;margin-bottom:16px">
+          <h3>${esc(p.title)}</h3>
+          <div class="letter-meta">
+            By ${esc(p.authorName)} ·
+            ${esc(new Date(p.createdAt).toLocaleDateString())}
+          </div>
+          <div class="letter-content" style="white-space:pre-wrap;margin-top:16px">
+            ${esc(p.body)}
+          </div>
+          ${p.authorId === me.id ? `
+            <div class="actions">
+              <button class="btn danger small" data-takedown="${esc(p.id)}">
+                Take Down Poem
+              </button>
+            </div>
+          ` : ''}
+        </article>
+      `).join('') : `
+        <div class="empty">
+          The Poetry Room is quiet. Be the first to contribute a poem.
+        </div>
+      `}
+    </div>
+  `;
+
+  $('writePoem').onclick = showPoemForm;
+
+  $('poemList').onclick = async e => {
+    const b = e.target.closest('[data-takedown]');
+    if (!b) return;
+
+    if (!confirm('Take down this poem?')) return;
+
+    try {
+      await api('/api/poems/' + encodeURIComponent(b.dataset.takedown), {
+        method: 'DELETE'
+      });
+      toast('Your poem has been taken down.');
+      await renderPoetry();
+    } catch (err) {
+      toast(err.message);
+    }
+  };
+}
+
+function showPoemForm(){
+  $('content').innerHTML = `
+    <div class="section-kicker">The Writing Desk</div>
+    <h2>Compose a Poem</h2>
+    <p class="section-intro">
+      Submit an original poem to the Society's literary collection.
+    </p>
+
+    <form id="poemForm">
+      <div class="field">
+        <label for="poemTitle">Title</label>
+        <input id="poemTitle" maxlength="120" required
+          placeholder="The Evening Star">
+      </div>
+
+      <div class="field">
+        <label for="poemBody">Your poem</label>
+        <textarea id="poemBody" maxlength="15000" required
+          style="min-height:250px"
+          placeholder="Write your verses here..."></textarea>
+      </div>
+
+      <div class="actions">
+        <button type="button" class="btn secondary" id="cancelPoem">
+          Cancel
+        </button>
+        <button type="submit" class="btn">
+          Publish Poem
+        </button>
+      </div>
+
+      <div class="error" id="poemError"></div>
+    </form>
+  `;
+
+  $('cancelPoem').onclick = () => navigate('poetry');
+
+  $('poemForm').onsubmit = async e => {
+    e.preventDefault();
+    $('poemError').textContent = '';
+
+    try {
+      await api('/api/poems', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: $('poemTitle').value.trim(),
+          body: $('poemBody').value.trim()
+        })
+      });
+
+      toast('Your poem has been published.');
+      await renderPoetry();
+    } catch (err) {
+      $('poemError').textContent = err.message;
+    }
+  };
+}  
+
 if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 boot();
 </script>
