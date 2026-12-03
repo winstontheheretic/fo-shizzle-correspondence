@@ -37,7 +37,13 @@ function corsHeaders(request, env) {
   const origin = request.headers.get('Origin') || '';
   const allowed = (env.ALLOWED_ORIGIN || '*').split(',').map(s=>s.trim());
   const allow = allowed.includes('*') ? '*' : (allowed.includes(origin) ? origin : allowed[0]);
-  return { 'Access-Control-Allow-Origin': allow, 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type,Authorization', 'Vary':'Origin' };
+
+  return {
+    'Access-Control-Allow-Origin': allow,
+    'Access-Control-Allow-Methods': 'GET,POST,DELETE,OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type,Authorization',
+    'Vary': 'Origin'
+  };
 }
 async function getUser(request, env) {
   const auth = request.headers.get('Authorization') || '';
