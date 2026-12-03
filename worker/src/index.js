@@ -75,65 +75,7 @@ async function handle(request, env) {
   if (method==='OPTIONS') return new Response(null,{status:204,headers:corsHeaders(request,env)});
   try {
     
-    // POETRY ROOM
-
-    if (method === 'GET' && path === '/api/poems') {
-      const result = await env.DB.prepare(`
-        SELECT p.id, p.title, p.body, p.created_at, p.updated_at,
-               p.author_id, m.display_name AS author_name
-        FROM poems p
-        JOIN members m ON m.id = p.author_id
-        ORDER BY p.created_at DESC
-      `).all();
-
-      return json({
-        poems: (result.results || []).map(p => ({
-          id: p.id,
-          title: p.title,
-          body: p.body,
-          authorId: p.author_id,
-          authorName: p.author_name,
-          createdAt: p.created_at,
-          updatedAt: p.updated_at
-        }))
-      });
-    }
-
-    if (method === 'POST' && path === '/api/poems') {
-      const body = await request.json();
-      const title = requireText(body.title, 'Poem title', 120);
-      const poemBody = requireText(body.body, 'Poem', 15000);
-
-      const id = uuid();
-      const created = nowIso();
-
-      await env.DB.prepare(`
-        INSERT INTO poems
-        (id, author_id, title, body, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?)
-      `).bind(id, user.id, title, poemBody, created, created).run();
-
-      return json({ ok: true, poemId: id }, 201);
-    }
-
-    if (method === 'DELETE' && path.startsWith('/api/poems/')) {
-      const poemId = decodeURIComponent(path.slice('/api/poems/'.length));
-
-      const result = await env.DB.prepare(`
-        DELETE FROM poems
-        WHERE id = ? AND author_id = ?
-      `).bind(poemId, user.id).run();
-
-      if (!result.meta.changes) {
-        return fail('Poem not found or you are not its author.', 404);
-      }
-
-      return json({ ok: true });
-    }
-    
-    
-    if (method==='GET' && path==='/api/health') return json({ok:true,service:'Fo Shizzle correspondence service',time:nowIso()});
-
+ 
     
 
     if (method === 'POST' && path === '/api/auth/register') {
@@ -213,6 +155,66 @@ async function handle(request, env) {
     if (!user) {
       return fail('Please sign in to continue.', 401);
     }
+
+    
+      // POETRY ROOM
+
+    if (method === 'GET' && path === '/api/poems') {
+      const result = await env.DB.prepare(`
+        SELECT p.id, p.title, p.body, p.created_at, p.updated_at,
+               p.author_id, m.display_name AS author_name
+        FROM poems p
+        JOIN members m ON m.id = p.author_id
+        ORDER BY p.created_at DESC
+      `).all();
+
+      return json({
+        poems: (result.results || []).map(p => ({
+          id: p.id,
+          title: p.title,
+          body: p.body,
+          authorId: p.author_id,
+          authorName: p.author_name,
+          createdAt: p.created_at,
+          updatedAt: p.updated_at
+        }))
+      });
+    }
+
+    if (method === 'POST' && path === '/api/poems') {
+      const body = await request.json();
+      const title = requireText(body.title, 'Poem title', 120);
+      const poemBody = requireText(body.body, 'Poem', 15000);
+
+      const id = uuid();
+      const created = nowIso();
+
+      await env.DB.prepare(`
+        INSERT INTO poems
+        (id, author_id, title, body, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `).bind(id, user.id, title, poemBody, created, created).run();
+
+      return json({ ok: true, poemId: id }, 201);
+    }
+
+    if (method === 'DELETE' && path.startsWith('/api/poems/')) {
+      const poemId = decodeURIComponent(path.slice('/api/poems/'.length));
+
+      const result = await env.DB.prepare(`
+        DELETE FROM poems
+        WHERE id = ? AND author_id = ?
+      `).bind(poemId, user.id).run();
+
+      if (!result.meta.changes) {
+        return fail('Poem not found or you are not its author.', 404);
+      }
+
+      return json({ ok: true });
+    }
+    
+    
+    if (method==='GET' && path==='/api/health') return json({ok:true,service:'Fo Shizzle correspondence service',time:nowIso()});
 
     if (method === 'POST' && path === '/api/auth/logout') {
       const auth = request.headers.get('Authorization') || '';
